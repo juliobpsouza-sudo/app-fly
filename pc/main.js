@@ -1,9 +1,10 @@
 // Fly (antes Zarpa) — conector do Windows (Windows 10 e 11).
 // Recebe arquivos/links do celular pela rede local e faz o "pouso" na tela.
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, nativeImage, dialog, Notification } = require('electron');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { pipeline } = require('stream');
 const QRCode = require('qrcode');
+const { createUpdater } = require('./updater');
 
 const PORT = 47800;
 const IMG_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp']);
@@ -278,7 +279,7 @@ function makeOverlay() {
 }
 // ---------- portal: barra luminosa no canto, joga o arquivo e envia pro celular ----------
 let portal, portalState = 'idle';
-const PORTAL_SIZE = { idle: { w: 150, h: 36 }, near: { w: 190, h: 130 }, pop: { w: 330, h: 210 } };
+const PORTAL_SIZE = { idle: { w: 150, h: 36 }, near: { w: 190, h: 130 }, pick: { w: 230, h: 195 }, pop: { w: 330, h: 210 } };
 function portalPlace() {
   if (!portal || portal.isDestroyed()) return;
   const wa = screen.getPrimaryDisplay().workArea, s = PORTAL_SIZE[portalState] || PORTAL_SIZE.idle;
@@ -309,6 +310,33 @@ function portalSet(on) {
   broadcastCfg();
 }
 function broadcastCfg() { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('cfg-update', portalOpts()); }
+// ---------- portais personalizados: como a foto chega na tela (aba Configurações) ----------
+const PORTAIS_STYLES = ['vortex', 'gold', 'rift', 'duo', 'none'], PORTAIS_SIDES = ['top', 'right', 'left', 'bottom', 'custom'];
+const clampN = (v, a, b, d) => (typeof v === 'number' && isFinite(v)) ? Math.min(b, Math.max(a, v)) : d;
+function portaisOpts() {
+  const p = cfg.portais || {};
+  return {
+    style: PORTAIS_STYLES.includes(p.style) ? p.style : 'vortex',
+    side: PORTAIS_SIDES.includes(p.side) ? p.side : 'top',
+    x: clampN(p.x, 0, 1, .5), y: clampN(p.y, 0, 1, .3),
+    size: clampN(p.size, .6, 1.6, 1), speed: clampN(p.speed, .5, 2, 1),
+    sparks: p.sparks !== false
+  };
+}
+ipcMain.handle('portais-get', () => portaisOpts());
+ipcMain.handle('portais-set', (_e, p) => {
+  const cur = portaisOpts(); p = p || {};
+  for (const k of Object.keys(cur)) if (k in p) cur[k] = p[k];
+  cfg.portais = cur; cfg.portais = portaisOpts(); saveCfg();
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('portais-update', cfg.portais);
+  return cfg.portais;
+});
+// "Testar no monitor": uma foto de exemplo chega pelo portal escolhido (não é salva em lugar nenhum)
+let portaisTestN = 0;
+ipcMain.on('portais-test', () => {
+  portaisTestN++;
+  land({ id: 'teste-portal-' + Date.now(), name: `Teste do portal ${portaisTestN}`, preview: require('url').pathToFileURL(path.join(__dirname, 'assets', 'icon.png')).href });
+});
 ipcMain.handle('cfg-get', () => portalOpts());
 ipcMain.handle('cfg-set', (_e, p) => {
   p = p || {};
@@ -346,7 +374,7 @@ async function land(item) {
   overlay.setAlwaysOnTop(true, 'screen-saver');
   const wa = d.workArea, b = d.bounds;
   overlay.webContents.send('land', {
-    id, name: item.name, src, link: !!item.link, url: item.url ? String(item.url).slice(0, 220) : null, effect: cfg.effect, uploading: !!item.uploading,
+    id, name: item.name, src, link: !!item.link, url: item.url ? String(item.url).slice(0, 220) : null, effect: cfg.effect, portal: portaisOpts(), uploading: !!item.uploading,
     ext: item.file ? path.extname(item.file).replace('.', '').toUpperCase() : 'LINK',
     area: { x: wa.x - b.x, y: wa.y - b.y, w: wa.width, h: wa.height }
   });
@@ -637,8 +665,43 @@ async function openPair() {
 ipcMain.on('pair-refresh', () => openPair());
 
 // ---------- bandeja ----------
+// ---------- atualizar o próprio Fly do PC pelo GitHub (ver updater.js) ----------
+// Só liga no app instalado e quando o package.json diz "flyUpdates": true (a versão interna fica desligada).
+let updater = null, updNotified = '';
+const updOn = () => require('./package.json').flyUpdates === true && (app.isPackaged || process.env.FLY_UPDATE_TEST === '1');
+function appUpdSend(s) {
+  if (gallery && !gallery.isDestroyed()) gallery.webContents.send('app-upd', s);
+  if (tray) tray.setContextMenu(buildMenu());
+  if (s.status === 'available' && updNotified !== s.latest && Notification.isSupported()) {   // avisa uma vez por versão
+    updNotified = s.latest;
+    const n = new Notification({ title: 'Fly: versão nova', body: `A versão ${s.latest} está disponível (você está na ${s.current}). Clique pra ver.`, icon: path.join(__dirname, 'assets', 'icon.png') });
+    n.on('click', () => { openGallery(); appUpdShow(); }); n.show();
+  }
+}
+function appUpdShow() { setTimeout(() => { if (gallery && !gallery.isDestroyed()) gallery.webContents.send('app-upd-show'); }, 600); }
+function startUpdater() {
+  if (!updOn()) return;
+  updater = createUpdater({
+    current: app.getVersion(),
+    tmpDir: path.join(app.getPath('temp'), 'fly-atualizacao'),
+    feed: process.env.FLY_UPDATE_FEED || undefined,
+    log: s => flog('   ' + s),
+    onChange: appUpdSend,
+    // o instalador abre normal (com as telas de sempre); no fim ele mesmo abre o Fly de novo
+    runInstaller: file => { const { spawn } = require('child_process'); spawn(file, [], { detached: true, stdio: 'ignore' }).unref(); },
+    quit: () => app.quit(),
+  });
+  updater.start();
+}
+ipcMain.handle('app-upd-get', () => updater ? updater.get() : { status: 'off', current: app.getVersion() });
+ipcMain.handle('app-upd-check', () => updater ? updater.check(true) : { status: 'off', current: app.getVersion() });
+ipcMain.handle('app-upd-apply', () => updater ? updater.apply() : { status: 'off', current: app.getVersion() });
+ipcMain.handle('app-upd-notes', () => { const s = updater && updater.get(); if (s && s.notesUrl && /^https:\/\/github\.com\//.test(s.notesUrl)) shell.openExternal(s.notesUrl); });
+
 function buildMenu() {
+  const up = updater && updater.get();
   return Menu.buildFromTemplate([
+    ...(up && up.status === 'available' ? [{ label: `Atualizar o Fly pra versão ${up.latest}…`, click: () => { openGallery(); appUpdShow(); } }, { type: 'separator' }] : []),
     { label: 'Abrir fotos recebidas', click: openGallery },
     { label: 'Parear celular…', click: openPair },
     { label: 'Instalar/atualizar o app no celular (QR)…', click: openApk },
@@ -648,7 +711,7 @@ function buildMenu() {
     { label: 'Efeito do pouso', submenu: [
       { label: 'Brilho na borda', type: 'radio', checked: cfg.effect === 'glow', click: () => { cfg.effect = 'glow'; saveCfg(); } },
       { label: 'Onda', type: 'radio', checked: cfg.effect === 'ripple', click: () => { cfg.effect = 'ripple'; saveCfg(); } } ] },
-    { label: 'Portal no canto da tela', type: 'checkbox', checked: cfg.portal !== false, click: m => portalSet(m.checked) },
+    { label: 'Mini portal no canto da tela', type: 'checkbox', checked: cfg.portal !== false, click: m => portalSet(m.checked) },
     { label: 'Iniciar com o Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: m => { app.setLoginItemSettings({ openAtLogin: m.checked }); cfg.autostart = m.checked; saveCfg(); } },
     { label: 'Desparear todos os celulares', click: () => { cfg.token = crypto.randomBytes(24).toString('hex'); saveCfg(); } },
     { type: 'separator' },
@@ -665,6 +728,7 @@ app.on('second-instance', (_e, argv) => { argv = argv || []; if (argv.includes('
 app.whenReady().then(() => {
   loadCfg();
   loadOutbox();
+  startUpdater();
   app.setAppUserModelId('app.fly');
   makeOverlay();
   if (cfg.portal !== false) makePortal();

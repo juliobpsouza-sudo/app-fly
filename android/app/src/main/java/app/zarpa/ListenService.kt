@@ -45,7 +45,7 @@ class ListenService : Service() {
                 val items = Net.inboxWait(st, host, Inbox.lastSeq)
                 fails = 0; connected = true
                 if (items.isNotEmpty()) {
-                    Inbox.add(items).forEach { notifyItem(it) }
+                    Inbox.add(items).forEach { if (st.autoFor(it)) autoGet(st, host, it) else notifyItem(it) }
                     Inbox.lastSeq = items.maxOf { it.seq }
                 }
             } catch (e: IllegalStateException) { connected = false; stopSelf(); return }          // não está mais pareado
@@ -61,6 +61,24 @@ class ListenService : Service() {
         sleeping = true
         try { Thread.sleep(minOf(10000L, 2000L * fails)) } catch (_: InterruptedException) { /* kick: tenta já */ }
         finally { sleeping = false; Thread.interrupted() }
+    }
+
+    /** Chegar sem pedir: baixa em outra linha (a escuta segue), avisa "Chegou" e tira da lista. Se falhar, cai no aviso normal com Permitir. */
+    private fun autoGet(st: Store, host: String, i: InItem) {
+        Thread {
+            try {
+                val uri = Net.download(this, st, host, i) { }
+                Net.ack(st, host, i.id, true)
+                Inbox.remove(i.id)
+                val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                val pi = PendingIntent.getActivity(this, i.id.hashCode(), view, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val n = NotificationCompat.Builder(this, CH_IN).setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle(if (i.from != null) "Chegou de ${i.from}" else "Chegou do PC").setContentText("${i.name} · Downloads/Fly")
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT).setAutoCancel(true).setContentIntent(pi).build()
+                try { (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(i.id.hashCode(), n) } catch (_: SecurityException) { }
+            } catch (_: Exception) { notifyItem(i) }
+        }.start()
     }
 
     private fun notifyItem(i: InItem) {

@@ -26,6 +26,27 @@ class Store(ctx: Context) {
     var listen: Boolean   // receber do PC em segundo plano (liga por padrão)
         get() = p.getBoolean("listen", true)
         set(v) { p.edit().putBoolean("listen", v).apply() }
+    // chegar sem pedir: o que vier do PC nesses tipos baixa sozinho, sem tocar em Permitir (tudo desligado por padrão)
+    var autoPhoto: Boolean
+        get() = p.getBoolean("autoPhoto", false)
+        set(v) { p.edit().putBoolean("autoPhoto", v).apply() }
+    var autoVideo: Boolean
+        get() = p.getBoolean("autoVideo", false)
+        set(v) { p.edit().putBoolean("autoVideo", v).apply() }
+    var autoFile: Boolean
+        get() = p.getBoolean("autoFile", false)
+        set(v) { p.edit().putBoolean("autoFile", v).apply() }
+    /** Esse item pode chegar sozinho? Link, texto, atualização e APK nunca: esses sempre pedem. */
+    fun autoFor(i: InItem): Boolean {
+        if (i.kind != "file" || i.update) return false
+        val ext = i.name.substringAfterLast('.', "").lowercase()
+        if (ext == "apk") return false
+        return when (ext) {
+            "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "avif" -> autoPhoto
+            "mp4", "mov", "mkv", "webm", "avi", "3gp", "m4v" -> autoVideo
+            else -> autoFile
+        }
+    }
     var flick: Boolean       // arremessar empurrando o celular (liga por padrão)
         get() = p.getBoolean("flick", true)
         set(v) { p.edit().putBoolean("flick", v).apply() }

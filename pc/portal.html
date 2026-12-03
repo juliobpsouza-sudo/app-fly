@@ -49,13 +49,27 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:6px 12px;
 #pd:empty{display:none}
 #pd button{font-weight:500;font-size:11px;padding:3px 9px;border-radius:99px;background:#2a2b35;color:#c9c9d2;border:1px solid #3a3b48;white-space:nowrap;max-width:118px;overflow:hidden;text-overflow:ellipsis}
 #pd button.on{background:rgba(232,195,106,.18);color:var(--gold);border-color:rgba(232,195,106,.7)}
+/* troca de aparelho direto na barra: passar o mouse mostra pra quem vai; clicar abre a lista */
+#who{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);max-width:140px;padding:1px 8px;border-radius:99px;font-size:10.5px;color:var(--gold);
+  background:rgba(20,20,26,.85);border:1px solid rgba(232,195,106,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s}
+body.hov:not(.near):not(.pop):not(.pick) #who{opacity:1;pointer-events:auto}
+#pick{position:absolute;right:8px;bottom:22px;width:190px;padding:9px 10px;border-radius:12px;background:var(--card);border:1px solid rgba(232,195,106,.6);
+  opacity:0;transform:translateY(10px) scale(.96);pointer-events:none;transition:opacity .25s,transform .3s cubic-bezier(.2,.9,.2,1)}
+body.pick #pick{opacity:1;transform:none;pointer-events:auto}
+body.pick #bar{width:100px;margin-left:-50px;opacity:1}
+#pick b{display:block;font-size:11px;color:var(--mut);font-weight:500;margin-bottom:6px}
+#pl{display:flex;flex-direction:column;gap:5px;max-height:118px;overflow-y:auto}
+#pl button{text-align:left;font-weight:500;font-size:12px;padding:5px 9px;border-radius:8px;background:#2a2b35;color:#c9c9d2;border:1px solid #3a3b48;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pl button.on{background:rgba(232,195,106,.18);color:var(--gold);border-color:rgba(232,195,106,.7)}
 </style></head>
 <body>
 <div id="root">
   <div id="pop"><div id="pn"></div><div id="ps"></div><div id="pq">Enviar pro celular?</div>
     <div id="pd"></div>
     <div class="btns" id="btns"><button id="yes">Sim, enviar</button><button id="no">Não</button></div><div id="fb"></div></div>
+  <div id="pick"><b>Enviar pra qual aparelho?</b><div id="pl"></div></div>
   <div id="zone">
+    <div id="who"></div>
     <div id="gate"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div>
     <div id="glow"></div><div id="bar"></div>
   </div>
@@ -63,9 +77,9 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:6px 12px;
 <script>
 const $ = id => document.getElementById(id), B = document.body;
 let pending = null, nearT = 0, popT = 0, state = 'idle';
-const RANK = { idle: 0, near: 1, pop: 2 };
+const RANK = { idle: 0, near: 1, pick: 1.5, pop: 2 };
 let sizeT = 0;
-function paint(s) { B.classList.toggle('near', s === 'near'); B.classList.toggle('pop', s === 'pop'); }
+function paint(s) { B.classList.toggle('near', s === 'near'); B.classList.toggle('pop', s === 'pop'); B.classList.toggle('pick', s === 'pick'); }
 // A janela só muda de tamanho nas pontas da animação: cresce ANTES de abrir e encolhe DEPOIS de fechar,
 // senão o pop-up e o retângulo saem cortados no meio da transição.
 function setState(s) {
@@ -106,8 +120,23 @@ window.addEventListener('drop', e => {
 });
 // pra qual aparelho vai: o escolhido (aqui ou na aba "Enviar pro celular"). Com mais de um, aparecem os botões pra trocar.
 let out = { devices: [], target: '', targetName: '' };
-zarpa.outList().then(d => { out = d; }).catch(() => {});
-zarpa.onOutUpdate(d => { out = d; if (state === 'pop' && pending) askWho(); });
+zarpa.outList().then(d => { out = d; drawWho(); }).catch(() => {});
+zarpa.onOutUpdate(d => { out = d; drawWho(); if (state === 'pop' && pending) askWho(); if (state === 'pick') drawPick(); });
+// na barra parada: o nome do aparelho escolhido aparece no hover (só com 2 ou mais aparelhos), e o clique abre a lista
+let pickT = 0;
+const many = () => (out.devices || []).length >= 2;
+function drawWho() { $('who').textContent = '→ ' + (out.targetName || 'celular'); }
+function drawPick() {
+  const box = $('pl'); box.textContent = '';
+  for (const d of out.devices || []) {
+    const b = document.createElement('button'); b.textContent = d.name; b.className = d.id === out.target ? 'on' : '';
+    b.onclick = async () => { out = await zarpa.outTarget(d.id); drawWho(); drawPick(); clearTimeout(pickT); pickT = setTimeout(() => { if (state === 'pick') setState('idle'); }, 700); };
+    box.appendChild(b);
+  }
+}
+B.addEventListener('mouseenter', () => { if (many()) B.classList.add('hov'); clearTimeout(pickT); });
+B.addEventListener('mouseleave', () => { B.classList.remove('hov'); if (state === 'pick') { clearTimeout(pickT); pickT = setTimeout(() => { if (state === 'pick') setState('idle'); }, 900); } });
+$('who').onclick = () => { if (!many() || state !== 'idle') return; drawPick(); setState('pick'); };
 function askWho() {
   $('pq').textContent = out.targetName ? `Enviar pro ${out.targetName}?` : 'Enviar pro celular?';
   const box = $('pd'); box.textContent = '';

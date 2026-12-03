@@ -64,6 +64,7 @@ Antes de uma nova versão, suba `versionCode` e `versionName` em `android/app/bu
 
 | Versão | O que mudou | Resumo |
 |---|---|---|
+| **[0.6.0](../../releases/tag/v0.6.0)** | Portais personalizados e chegar sem pedir | A foto chega por um portal que você escolhe (vórtice, anel dourado, fenda ou anéis azul e laranja), troca de aparelho no mini portal, fotos e vídeos que chegam no celular sem pedir, e o Fly do PC se atualiza pelo GitHub. |
 | **[0.5.9](../../releases/tag/v0.5.9)** | Ponte entre aparelhos e conexão mais firme | Manda pra outro celular ou tablet passando pelo PC, escolhe o aparelho no PC, "Receber" no lugar de "Do PC", configurações do celular em cartões, e o envio volta a funcionar logo depois de religar o PC. |
 | **[0.5.4](../../releases/tag/v0.5.4)** | Aba Configurações e topo novo no celular | Configurações do portal no PC (ligar, tempo pra responder, testar) e um topo mais limpo no app do celular. |
 | **[0.5.3](../../releases/tag/v0.5.3)** | Primeira versão pública | Arremessar do celular pro PC e do PC pro celular, portal no canto da tela, pareamento por QR e o app do celular dentro do instalador. |

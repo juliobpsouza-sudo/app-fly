@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld('zarpa', {
   cfgSet: p => ipcRenderer.invoke('cfg-set', p),
   onCfg: cb => ipcRenderer.on('cfg-update', (_e, d) => cb(d)),
   portalTest: () => ipcRenderer.send('portal-test'),
+  // portais personalizados (como a foto chega)
+  portaisGet: () => ipcRenderer.invoke('portais-get'),
+  portaisSet: p => ipcRenderer.invoke('portais-set', p),
+  portaisTest: () => ipcRenderer.send('portais-test'),
+  onPortais: cb => ipcRenderer.on('portais-update', (_e, d) => cb(d)),
   // parear
   onPair: cb => ipcRenderer.on('pair', (_e, d) => cb(d)),
   onPaired: cb => ipcRenderer.on('paired', () => cb()),
@@ -24,6 +29,12 @@ contextBridge.exposeInMainWorld('zarpa', {
   apkOpen: () => ipcRenderer.send('apk-open'),
   updInfo: () => ipcRenderer.invoke('upd-info'),
   updSend: () => ipcRenderer.invoke('upd-send'),
+  appUpdGet: () => ipcRenderer.invoke('app-upd-get'),
+  appUpdCheck: () => ipcRenderer.invoke('app-upd-check'),
+  appUpdApply: () => ipcRenderer.invoke('app-upd-apply'),
+  appUpdNotes: () => ipcRenderer.invoke('app-upd-notes'),
+  onAppUpd: cb => ipcRenderer.on('app-upd', (_e, d) => cb(d)),
+  onAppUpdShow: cb => ipcRenderer.on('app-upd-show', () => cb()),
   refreshPair: () => ipcRenderer.send('pair-refresh'),
   // galeria
   libList: () => ipcRenderer.invoke('lib-list'),

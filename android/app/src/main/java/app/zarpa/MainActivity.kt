@@ -257,6 +257,11 @@ class MainActivity : AppCompatActivity() {
         col.addView(button("Evitar que o Android pause o Fly", false) {
             try { startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (_: Exception) { toast("Abra Configurações > Apps > Fly > Bateria e escolha 'Sem restrição'") }
         }, mt(8))
+        col.addView(text("CHEGAR SEM PEDIR", 12f, 0xFFA39B86.toInt(), true, Gravity.START), mt(30))
+        col.addView(text("O que estiver ligado baixa sozinho em Downloads/Fly, sem tocar em Permitir, e só avisa que chegou. Link, texto, atualização e APK sempre pedem.", 13f, 0xFFA39B86.toInt(), false, Gravity.START), mt(6))
+        col.addView(button(if (st.autoPhoto) "✓  Fotos chegam sozinhas" else "Fotos: pedir  ·  toque pra chegar sozinhas", st.autoPhoto) { st.autoPhoto = !st.autoPhoto; render() }, mt(10))
+        col.addView(button(if (st.autoVideo) "✓  Vídeos chegam sozinhos" else "Vídeos: pedir  ·  toque pra chegar sozinhos", st.autoVideo) { st.autoVideo = !st.autoVideo; render() }, mt(8))
+        col.addView(button(if (st.autoFile) "✓  Outros arquivos chegam sozinhos" else "Outros arquivos: pedir  ·  toque pra mudar", st.autoFile) { st.autoFile = !st.autoFile; render() }, mt(8))
         root.addView(ScrollView(this).apply { addView(col) }, LinearLayout.LayoutParams(-1, 0, 1f))
         return root
     }

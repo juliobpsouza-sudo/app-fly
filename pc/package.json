@@ -1,10 +1,11 @@
 {
   "name": "zarpa",
   "productName": "Fly",
-  "version": "0.5.9",
+  "version": "0.6.0",
   "description": "Arremesse fotos e arquivos do celular para o PC",
   "author": "Fly",
   "main": "main.js",
+  "flyUpdates": true,
   "private": true,
   "scripts": {
     "start": "electron .",
@@ -37,12 +38,14 @@
     ],
     "files": [
       "main.js",
+      "updater.js",
       "preload.js",
       "overlay.html",
       "pair.html",
       "gallery.html",
       "apk.html",
       "portal.html",
+      "portais.js",
       "assets/**",
       "tools/copy.ps1",
       "package.json"
